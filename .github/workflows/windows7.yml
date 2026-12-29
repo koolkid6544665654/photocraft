@@ -1,0 +1,49 @@
+name: Windows 7 build
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      # Build the C runtime into the exe, so no Visual C++ Redistributable is needed.
+      CARGO_TARGET_X86_64_WIN7_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply Windows 7 changes
+        shell: python
+        run: |
+          def sub(path, old, new):
+              text = open(path, encoding="utf-8").read()
+              assert text.count(old) == 1, f"{path}: expected text not found: {old!r}"
+              open(path, "w", encoding="utf-8", newline="\n").write(text.replace(old, new))
+
+          main = "apps/photocraft/src/main.rs"
+          head = '#[cfg(all(not(target_arch = "wasm32"), '
+          sub(main, head + 'windows))]\n#[global_allocator]',
+              head + 'windows, not(target_vendor = "win7")))]\n#[global_allocator]')
+          sub(main, head + 'not(windows)))]\n#[global_allocator]',
+              head + 'any(not(windows), target_vendor = "win7")))]\n#[global_allocator]')
+
+          toml = "apps/photocraft/Cargo.toml"
+          dep = 'mimalloc = { version = "0.1", default-features = false }\n'
+          sub(toml, dep, "")
+          sub(toml, "[build-dependencies]",
+              "[target.'cfg(all(windows, not(target_vendor = \"win7\")))'.dependencies]\n"
+              + dep + "\n[build-dependencies]")
+
+      - name: Install nightly Rust
+        run: rustup toolchain install nightly --profile minimal --component rust-src
+
+      - name: Build
+        run: cargo +nightly build --release -p photocraft -Z build-std=std,panic_abort,panic_unwind --target x86_64-win7-windows-msvc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photocraft-windows7
+          path: target/x86_64-win7-windows-msvc/release/photocraft.exe
+          if-no-files-found: error
