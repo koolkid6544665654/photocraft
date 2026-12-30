@@ -6,7 +6,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 180
     env:
       # Build the C runtime into the exe, so no Visual C++ Redistributable is needed.
