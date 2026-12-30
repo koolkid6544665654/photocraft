@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 180
     env:
       # Build the C runtime into the exe, so no Visual C++ Redistributable is needed.
-      CARGO_TARGET_X86_64_WIN7_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static
+      CARGO_TARGET_X86_64_WIN7_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static -Clink-arg=${{ github.workspace }}\yy\objs\x64\YY_Thunks_for_Win7.obj
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,15 @@ jobs:
           sub(toml, "[build-dependencies]",
               "[target.'cfg(all(windows, not(target_vendor = \"win7\")))'.dependencies]\n"
               + dep + "\n[build-dependencies]")
+
+      # YY-Thunks supplies stand-ins for functions that Windows 7 does not have.
+      - name: Get Windows 7 compatibility file
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Chuyu-Team/YY-Thunks/releases/download/v1.2.3/YY-Thunks-Objs.zip -OutFile yy.zip
+          $hash = (Get-FileHash yy.zip -Algorithm SHA256).Hash
+          if ($hash -ne "4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81") { throw "Unexpected file: $hash" }
+          Expand-Archive yy.zip -DestinationPath yy
 
       - name: Install nightly Rust
         run: rustup toolchain install nightly --profile minimal --component rust-src
